@@ -179,6 +179,25 @@ export default function Settings({
     });
   };
 
+  const handleSetAllToToday = () => {
+  const today = dayjs().startOf("day");
+
+  setSettings((prev) => {
+    const updated = { ...(prev || {}) };
+
+    ["ansan", "siheung", "incheon"].forEach((key) => {
+      updated[key] = {
+        ...updated[key],
+        startDate: today,
+        endDate: today,
+        enabled: true,
+      };
+    });
+
+    return updated;
+  });
+};
+
   const handleAuthorChange = (city, value) => {
     setAuthors((prev) => ({
       ...prev,
@@ -383,7 +402,15 @@ export default function Settings({
         </Paper>
 
         <Divider sx={{ mb: 4 }} />
-
+        <Button
+          variant="outlined"
+          fullWidth
+          onClick={handleSetAllToToday}
+          sx={{ mb: 3, height: 45, fontWeight: "bold" }}
+        >
+          날짜 오늘로 통일
+        </Button>
+                      
         {Object.entries({
           ansan: "안산 보도자료",
           siheung: "시흥 보도자료",
