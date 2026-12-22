@@ -6,7 +6,6 @@ import {
   Box,
   Typography,
   Paper,
-  Stack,
   TextField,
 } from "@mui/material";
 import dayjs from "dayjs";
@@ -43,6 +42,8 @@ export default function Ansan({
   const [jsonData, setJsonData] = useState("");
   const [isFetching, setIsFetching] = useState(false);
 
+  const isEnabled = Boolean(settings?.enabled);
+
   const fetchCategories = async () => {
     // 종합 쪽 카테고리 가져오기
     const { data } = await supabase
@@ -50,7 +51,7 @@ export default function Ansan({
       .select("slug")
       .eq("parent_id", "422d1e7f-6582-4fe6-8362-ed7e83c04ec3");
 
-    const text = data.map((item) => item.slug).join(",");
+    const text = (data ?? []).map((item) => item.slug).join(",");
     return text;
   };
 
@@ -58,8 +59,9 @@ export default function Ansan({
     if (isFetching) return;
     setPosts([]);
 
-    if (!settings.enabled) {
-      navigator.clipboard.writeText("ansan_disabled");
+    if (!isEnabled) {
+      navigator.clipboard?.writeText?.("ansan_disabled").catch(() => {});
+      setLog((prev) => [...prev, "⏸️ 오늘은 휴무입니다. (안산 OFF)"]);
       setIsFetching(false);
       return;
     }
@@ -132,7 +134,7 @@ export default function Ansan({
       // 4. 후처리 (클립보드 복사 등)
       if (totalList.length === 0) {
         setAiText("null");
-        navigator.clipboard.writeText("null");
+        navigator.clipboard?.writeText?.("null").catch(() => {});
         setLog((prev) => [...prev, "⚠️ 수집된 데이터가 없습니다."]);
       } else {
         const titles = totalList.map((item) => item.title);
@@ -194,7 +196,6 @@ export default function Ansan({
 
       // 2. 데이터 가공 (created_at에 시차 부여)
       const datas = posts.map((item, index) => {
-        // 각 기사마다 1초(1000ms)씩 더해서 생성 시간이 겹치지 않게 함
         const timestamp = new Date(now.getTime() + index * 1000).toISOString();
 
         return {
@@ -280,7 +281,9 @@ export default function Ansan({
       >
         {log.length === 0 ? (
           <Typography color="text.secondary">
-            로그가 없습니다. 시작 버튼을 눌러주세요.
+            {isEnabled
+              ? "로그가 없습니다. 시작 버튼을 눌러주세요."
+              : "오늘은 휴무입니다."}
           </Typography>
         ) : (
           log.map((line, idx) => (
@@ -305,7 +308,7 @@ export default function Ansan({
         <Button
           variant="contained"
           onClick={() => {
-            navigator.clipboard.writeText(aiText);
+            navigator.clipboard?.writeText?.(aiText).catch(() => {});
           }}
           sx={{ flex: 2, mt: 2, height: 100 }}
           fullWidth
@@ -338,9 +341,9 @@ export default function Ansan({
             }
 
             if (!isStringArray) {
-              navigator.clipboard.writeText("invalid_data");
+              navigator.clipboard?.writeText?.("invalid_data").catch(() => {});
             } else {
-              navigator.clipboard.writeText("valid_data");
+              navigator.clipboard?.writeText?.("valid_data").catch(() => {});
             }
           }}
           fullWidth

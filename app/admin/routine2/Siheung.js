@@ -6,7 +6,6 @@ import {
   Box,
   Typography,
   Paper,
-  Stack,
   TextField,
 } from "@mui/material";
 import dayjs from "dayjs";
@@ -44,6 +43,8 @@ export default function Siheung({
   const [jsonData, setJsonData] = useState("");
   const [isFetching, setIsFetching] = useState(false);
 
+  const isEnabled = Boolean(settings?.enabled);
+
   const fetchCategories = async () => {
     // 종합 카테고리 목록 가져오기
     const { data } = await supabase
@@ -51,7 +52,7 @@ export default function Siheung({
       .select("slug")
       .eq("parent_id", "422d1e7f-6582-4fe6-8362-ed7e83c04ec3");
 
-    const text = data.map((item) => item.slug).join(",");
+    const text = (data ?? []).map((item) => item.slug).join(",");
     return text;
   };
 
@@ -59,8 +60,10 @@ export default function Siheung({
     if (isFetching) return;
     setPosts([]);
 
-    if (!settings.enabled) {
-      navigator.clipboard.writeText("siheung_disabled");
+    if (!isEnabled) {
+      navigator.clipboard?.writeText?.("siheung_disabled").catch(() => {});
+      setLog((prev) => [...prev, "⏸️ 오늘은 휴무입니다. (시흥 OFF)"]);
+      setIsFetching(false);
       return;
     }
 
@@ -124,7 +127,7 @@ export default function Siheung({
 
       // 4. 후처리
       if (totalList.length === 0) {
-        navigator.clipboard.writeText("null");
+        navigator.clipboard?.writeText?.("null").catch(() => {});
         setAiText("null");
         setLog((prev) => [...prev, "⚠️ 수집된 데이터가 없습니다."]);
       } else {
@@ -161,7 +164,7 @@ export default function Siheung({
 
         return {
           title: item.title,
-          content: convertTextToQuillHTML(item.content), // 시흥은 별도의 cleanText 로직이 기존에 없었으므로 바로 변환
+          content: convertTextToQuillHTML(item.content),
           images_bodo: item.images,
           author: authors[Math.floor(Math.random() * authors.length)],
           thumbnail_image: item.images?.[0] ?? null,
@@ -242,7 +245,9 @@ export default function Siheung({
       >
         {log.length === 0 ? (
           <Typography color="text.secondary">
-            로그가 없습니다. 시작 버튼을 눌러주세요.
+            {isEnabled
+              ? "로그가 없습니다. 시작 버튼을 눌러주세요."
+              : "오늘은 휴무입니다."}
           </Typography>
         ) : (
           log.map((line, idx) => (
@@ -267,7 +272,7 @@ export default function Siheung({
         <Button
           variant="contained"
           onClick={() => {
-            navigator.clipboard.writeText(aiText);
+            navigator.clipboard?.writeText?.(aiText).catch(() => {});
           }}
           sx={{ flex: 2, mt: 2, height: 100 }}
           fullWidth
@@ -296,12 +301,12 @@ export default function Siheung({
                 parsed.every((item) => typeof item === "string");
 
               if (!isStringArray) {
-                navigator.clipboard.writeText("invalid_data");
+                navigator.clipboard?.writeText?.("invalid_data").catch(() => {});
               } else {
-                navigator.clipboard.writeText("valid_data");
+                navigator.clipboard?.writeText?.("valid_data").catch(() => {});
               }
             } catch (e) {
-              navigator.clipboard.writeText("invalid_data");
+              navigator.clipboard?.writeText?.("invalid_data").catch(() => {});
             }
           }}
           fullWidth

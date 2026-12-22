@@ -29,6 +29,8 @@ const AUTHOR_CITIES = [
   { id: "seobu", label: "서부" },
 ];
 
+const CITIES = ["ansan", "siheung", "incheon"];
+
 export default function Settings({
   setPage,
   settings,
@@ -43,9 +45,7 @@ export default function Settings({
     dayjs().set("hour", 9).set("minute", 0),
   );
 
-  const [lastCheckedDate, setLastCheckedDate] = useState(
-    dayjs().format("YYYY-MM-DD"),
-  );
+  const [lastCheckedDate] = useState(dayjs().format("YYYY-MM-DD"));
 
   const [isWorking, setIsWorking] = useState(false);
   const [isMacroRunning, setIsMacroRunning] = useState(false);
@@ -66,12 +66,20 @@ export default function Settings({
       const { data, error } = await supabase
         .from("routine2")
         .select("type, date")
-        .in("type", ["ansan", "siheung", "incheon"]);
+        .in("type", CITIES);
+
+      const { data: enabledRow } = await supabase
+        .from("routine2")
+        .select("data")
+        .eq("type", "city_enabled")
+        .single();
 
       if (error) {
         console.error("데이터 로딩 실패:", error);
       } else {
         const today = dayjs().startOf("day");
+        const savedEnabled = enabledRow?.data || {};
+
         setSettings((prev) => {
           const updatedSettings = { ...(prev || {}) };
 
@@ -79,15 +87,31 @@ export default function Settings({
             if (updatedSettings[row.type]) {
               const lastDate = dayjs(row.date).startOf("day");
               const nextDay = lastDate.add(1, "day");
+              const hasSavedBool = typeof savedEnabled[row.type] === "boolean";
+              const fallbackEnabled =
+                updatedSettings[row.type].enabled ?? !nextDay.isAfter(today);
 
               updatedSettings[row.type] = {
                 ...updatedSettings[row.type],
                 startDate: nextDay,
                 endDate: today,
-                enabled: !nextDay.isAfter(today),
+                enabled: hasSavedBool ? savedEnabled[row.type] : fallbackEnabled,
               };
             }
           });
+
+          CITIES.forEach((key) => {
+            if (
+              updatedSettings[key] &&
+              typeof savedEnabled[key] === "boolean"
+            ) {
+              updatedSettings[key] = {
+                ...updatedSettings[key],
+                enabled: savedEnabled[key],
+              };
+            }
+          });
+
           return updatedSettings;
         });
       }
@@ -179,24 +203,29 @@ export default function Settings({
     });
   };
 
-  const handleSetAllToToday = () => {
-  const today = dayjs().startOf("day");
+  const handleSetDateRange = (daysAgo) => {
+    const today = dayjs().startOf("day");
+    const startDate = today.subtract(daysAgo, "day");
 
-  setSettings((prev) => {
-    const updated = { ...(prev || {}) };
+    setSettings((prev) => {
+      const updated = { ...(prev || {}) };
 
-    ["ansan", "siheung", "incheon"].forEach((key) => {
-      updated[key] = {
-        ...updated[key],
-        startDate: today,
-        endDate: today,
-        enabled: true,
-      };
+      CITIES.forEach((key) => {
+        updated[key] = {
+          ...updated[key],
+          startDate,
+          endDate: today,
+          enabled: true,
+        };
+      });
+
+      return updated;
     });
+  };
 
-    return updated;
-  });
-};
+  const handleSetAllToToday = () => {
+    handleSetDateRange(0);
+  };
 
   const handleAuthorChange = (city, value) => {
     setAuthors((prev) => ({
@@ -225,22 +254,36 @@ export default function Settings({
       return acc;
     }, {});
 
+    const enabledMap = {
+      ansan: Boolean(settings?.ansan?.enabled),
+      siheung: Boolean(settings?.siheung?.enabled),
+      incheon: Boolean(settings?.incheon?.enabled),
+    };
+
     const { error } = await supabase
       .from("routine2")
       .upsert(
         { type: "authors", data: formattedAuthors },
         { onConflict: "type" },
       );
-    await supabase
+
+    const { error: enabledError } = await supabase
+      .from("routine2")
+      .upsert(
+        { type: "city_enabled", data: enabledMap },
+        { onConflict: "type" },
+      );
+
+    const { error: scheduleError } = await supabase
       .from("routine2")
       .upsert(
         { type: "schedule_time", date: scheduleTime.toISOString() },
         { onConflict: "type" },
       );
 
-    if (error) {
+    if (error || enabledError || scheduleError) {
       alert("저장 중 오류가 발생했습니다.");
-      console.error(error);
+      console.error(error || enabledError || scheduleError);
     } else {
       setPage(1);
     }
@@ -291,10 +334,14 @@ export default function Settings({
         return;
       }
 
-      alert("지정한 스케줄러, ON/OFF, 날짜, 기자 명단으로 매크로를 시작했습니다.");
+      alert(
+        "지정한 스케줄러, ON/OFF, 날짜, 기자 명단으로 매크로를 시작했습니다.",
+      );
     } catch (error) {
       console.error(error);
-      alert("로컬 매크로 서버(시작_매크로서버.bat)가 켜져 있는지 확인하세요.");
+      alert(
+        "로컬 매크로 서버(시작_매크로서버.bat)가 켜져 있는지 확인하세요.",
+      );
     } finally {
       setIsMacroRunning(false);
     }
@@ -410,7 +457,23 @@ export default function Settings({
         >
           날짜 오늘로 통일
         </Button>
-                      
+        <Button
+          variant="outlined"
+          fullWidth
+          onClick={() => handleSetDateRange(1)}
+          sx={{ mb: 3, height: 45, fontWeight: "bold" }}
+        >
+          날짜 어제까지 포함
+        </Button>
+        <Button
+          variant="outlined"
+          fullWidth
+          onClick={() => handleSetDateRange(2)}
+          sx={{ mb: 3, height: 45, fontWeight: "bold" }}
+        >
+          날짜 이틀전 까지 포함
+        </Button>
+
         {Object.entries({
           ansan: "안산 보도자료",
           siheung: "시흥 보도자료",
