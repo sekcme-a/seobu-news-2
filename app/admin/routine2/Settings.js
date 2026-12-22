@@ -21,6 +21,14 @@ import {
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import dayjs from "dayjs";
 
+const AUTHOR_CITIES = [
+  { id: "ansan", label: "안산" },
+  { id: "taebaek", label: "태백" },
+  { id: "incheon", label: "인천" },
+  { id: "siheung", label: "시흥" },
+  { id: "seobu", label: "서부" },
+];
+
 export default function Settings({
   setPage,
   settings,
@@ -64,19 +72,24 @@ export default function Settings({
         console.error("데이터 로딩 실패:", error);
       } else {
         const today = dayjs().startOf("day");
-        const updatedSettings = { ...settings };
+        setSettings((prev) => {
+          const updatedSettings = { ...(prev || {}) };
 
-        data?.forEach((row) => {
-          if (updatedSettings[row.type]) {
-            const lastDate = dayjs(row.date).startOf("day");
-            const nextDay = lastDate.add(1, "day");
+          data?.forEach((row) => {
+            if (updatedSettings[row.type]) {
+              const lastDate = dayjs(row.date).startOf("day");
+              const nextDay = lastDate.add(1, "day");
 
-            updatedSettings[row.type].startDate = nextDay;
-            updatedSettings[row.type].endDate = today;
-            updatedSettings[row.type].enabled = !nextDay.isAfter(today);
-          }
+              updatedSettings[row.type] = {
+                ...updatedSettings[row.type],
+                startDate: nextDay,
+                endDate: today,
+                enabled: !nextDay.isAfter(today),
+              };
+            }
+          });
+          return updatedSettings;
         });
-        setSettings(updatedSettings);
       }
 
       const { data: authorData } = await supabase
@@ -87,15 +100,22 @@ export default function Settings({
 
       if (authorData && authorData.data) {
         const rawAuthors = authorData.data;
-        const formattedForInput = {};
+        setAuthors((prev) => {
+          const keys = new Set([
+            ...AUTHOR_CITIES.map((c) => c.id),
+            ...Object.keys(prev || {}),
+            ...Object.keys(rawAuthors || {}),
+          ]);
+          const formattedForInput = {};
 
-        Object.keys(authors).forEach((key) => {
-          const val = rawAuthors[key];
-          formattedForInput[key] = Array.isArray(val)
-            ? val.join(", ")
-            : val || "";
+          keys.forEach((key) => {
+            const val = rawAuthors[key];
+            formattedForInput[key] = Array.isArray(val)
+              ? val.join(", ")
+              : val || "";
+          });
+          return formattedForInput;
         });
-        setAuthors(formattedForInput);
       }
 
       const { data: scheduleData } = await supabase
@@ -167,8 +187,11 @@ export default function Settings({
   };
 
   const handleSaveAndStart = async () => {
-    navigator.clipboard.writeText("");
-    const formattedAuthors = Object.keys(authors).reduce((acc, key) => {
+    try {
+      await navigator.clipboard?.writeText?.("");
+    } catch {}
+
+    const formattedAuthors = Object.keys(authors || {}).reduce((acc, key) => {
       const value = authors[key];
       if (typeof value === "string") {
         acc[key] = value
@@ -225,6 +248,13 @@ export default function Settings({
         endDate: fmt(settings?.incheon?.endDate),
         enabled: Boolean(settings?.incheon?.enabled),
       },
+      authors: {
+        ansan: authors?.ansan ?? "",
+        taebaek: authors?.taebaek ?? "",
+        incheon: authors?.incheon ?? "",
+        siheung: authors?.siheung ?? "",
+        seobu: authors?.seobu ?? "",
+      },
     };
 
     setIsMacroRunning(true);
@@ -241,7 +271,7 @@ export default function Settings({
         return;
       }
 
-      alert("지정한 날짜로 매크로를 시작했습니다.");
+      alert("지정한 ON/OFF, 날짜, 기자 명단으로 매크로를 시작했습니다.");
     } catch (error) {
       console.error(error);
       alert("로컬 매크로 서버(시작_매크로서버.bat)가 켜져 있는지 확인하세요.");
@@ -444,13 +474,7 @@ export default function Settings({
           variant="outlined"
           sx={{ p: 3, mb: 4, borderRadius: 2, bgcolor: "#fafafa" }}
         >
-          {[
-            { id: "ansan", label: "안산" },
-            { id: "taebaek", label: "태백" },
-            { id: "incheon", label: "인천" },
-            { id: "siheung", label: "시흥" },
-            { id: "seobu", label: "서부" },
-          ].map((city) => (
+          {AUTHOR_CITIES.map((city) => (
             <Box key={city.id} sx={{ mb: 2 }}>
               <TextField
                 fullWidth
@@ -458,7 +482,7 @@ export default function Settings({
                 variant="outlined"
                 size="small"
                 placeholder="쉼표(,)로 구분 (예: 김기자, 이기자)"
-                value={authors[city.id] || ""}
+                value={authors?.[city.id] || ""}
                 onChange={(e) => handleAuthorChange(city.id, e.target.value)}
                 sx={{ bgcolor: "white" }}
               />
