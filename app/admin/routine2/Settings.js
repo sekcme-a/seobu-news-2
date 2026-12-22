@@ -233,6 +233,7 @@ export default function Settings({
     const fmt = (d) => (d?.isValid?.() ? d.format("YYYY-MM-DD") : "");
 
     const payload = {
+      schedulerEnabled: Boolean(autoEnabled),
       ansan: {
         startDate: fmt(settings?.ansan?.startDate),
         endDate: fmt(settings?.ansan?.endDate),
@@ -271,7 +272,7 @@ export default function Settings({
         return;
       }
 
-      alert("지정한 ON/OFF, 날짜, 기자 명단으로 매크로를 시작했습니다.");
+      alert("지정한 스케줄러, ON/OFF, 날짜, 기자 명단으로 매크로를 시작했습니다.");
     } catch (error) {
       console.error(error);
       alert("로컬 매크로 서버(시작_매크로서버.bat)가 켜져 있는지 확인하세요.");
