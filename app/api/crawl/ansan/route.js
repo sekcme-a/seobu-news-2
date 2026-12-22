@@ -13,10 +13,13 @@ export async function GET(request) {
   const endParam = searchParams.get("end");
   const startPage = searchParams.get("page") || "1"; // 기본값 1 설정
 
+  // limit 파라미터가 없으면 기존처럼 50
+  const limitParam = parseInt(searchParams.get("limit"), 10);
+  const maxArticles = Number.isNaN(limitParam) ? 50 : limitParam;
+
   const startDate = startParam ? parseDate(startParam) : null;
   const endDate = endParam ? parseDate(endParam) : null;
 
-  const maxArticles = 50;
   let currentPage = startPage.toString() === "0" ? 1 : parseInt(startPage);
   let articles = [];
   let shouldStop = false;
@@ -61,12 +64,8 @@ export async function GET(request) {
         const detailRes = await axios.get(detailUrl);
         const $$ = cheerio.load(detailRes.data);
 
-        const subjectRow = $$("tbody.p-table--th-left tr.p-table__subject").eq(
-          0
-        );
-        const contentRow = $$("tbody.p-table--th-left tr.p-table__subject").eq(
-          2
-        );
+        const subjectRow = $$("tbody.p-table--th-left tr.p-table__subject").eq(0);
+        const contentRow = $$("tbody.p-table--th-left tr.p-table__subject").eq(2);
 
         const detailTitle = subjectRow.find("td").text().trim();
         let content = contentRow.find("td").html()?.trim() || "";
@@ -77,10 +76,7 @@ export async function GET(request) {
           .replace(/<[^>]+>/g, "")
           .trim();
 
-        /**
-         * ✅ "담당 부서" 필터링 로직 추가
-         * 마지막 줄에 위치한 "담당 부서: ..." 패턴을 찾아 삭제합니다.
-         */
+        // "담당 부서" 패턴 이후 삭제
         const departmentPattern = /\n\s*담당\s?부서:[\s\S]*$/;
         content = content.replace(departmentPattern, "").trim();
 

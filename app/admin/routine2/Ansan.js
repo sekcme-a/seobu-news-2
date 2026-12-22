@@ -13,19 +13,21 @@ import dayjs from "dayjs";
 import { useState } from "react";
 import { convertTextToQuillHTML } from "../routine/pages/function/convertTextToQuillHTML";
 
+// 날짜별 최대 기사 수
+const MAX_ARTICLES_PER_DAY = 7;
+
 const TEXT = `역할: 너는 분류기다. 출력은 데이터다.
 
 각 기사 제목에 대해 아래 카테고리 목록 중 정확히 1개를 선택해라.
 기사 제목의 순서를 반드시 유지해라.
 
-출력 규칙:
-- 반드시 JSON 배열만 코드블럭에 출력
-- 마크다운, 설명, 문장, 주석, 공백 텍스트 일절 금지
+출력 규칙: 반드시 JSON 배열만 코드블럭에 출력
+마크다운, 설명, 문장, 주석, 공백 텍스트 일절 금지
 
 배열 형식 예시:
 ["society","lifestyle","sports"]
 
-\n`;
+`;
 
 export default function Ansan({
   setPage,
@@ -37,13 +39,12 @@ export default function Ansan({
 }) {
   const supabase = createBrowserSupabaseClient();
   const [log, setLog] = useState([]);
-
   const [aiText, setAiText] = useState("");
-
   const [jsonData, setJsonData] = useState("");
+  const [isFetching, setIsFetching] = useState(false);
 
   const fetchCategories = async () => {
-    //종합 쪽 카테고리 가져오기
+    // 종합 쪽 카테고리 가져오기
     const { data } = await supabase
       .from("categories")
       .select("slug")
@@ -53,10 +54,10 @@ export default function Ansan({
     return text;
   };
 
-  const [isFetching, setIsFetching] = useState(false);
   const fetchArticles = async () => {
     if (isFetching) return;
     setPosts([]);
+
     if (!settings.enabled) {
       navigator.clipboard.writeText("ansan_disabled");
       setIsFetching(false);
@@ -72,6 +73,7 @@ export default function Ansan({
     const diffDays = end.diff(start, "day");
 
     if (diffDays < 0) {
+      setIsFetching(false);
       return;
     }
 
@@ -86,21 +88,24 @@ export default function Ansan({
     ]);
 
     try {
-      // 2. 병렬 처리 (Promise.all) - 날짜가 많아도 동시에 요청을 보냄
+      // 2. 병렬 처리 (Promise.all) - 날짜가 많아도 동시에 요청
       const requests = dateList.map(async (date) => {
         try {
+          // limit으로 서버에서 날짜당 최대 개수를 제한
           const res = await fetch(
-            `/api/crawl/ansan?start=${date}&end=${date}&page=0`,
+            `/api/crawl/ansan?start=${date}&end=${date}&page=0&limit=${MAX_ARTICLES_PER_DAY}`,
           );
           if (!res.ok) throw new Error(`${date} 요청 실패`);
           const data = await res.json();
 
-          const cleaned = (data?.articles ?? []).map((article) => ({
-            ...article,
-            title: article.title.startsWith("안산시, ")
-              ? article.title.replace("안산시, ", "")
-              : article.title,
-          }));
+          const cleaned = (data?.articles ?? [])
+            .slice(0, MAX_ARTICLES_PER_DAY) // 서버 제한의 안전장치
+            .map((article) => ({
+              ...article,
+              title: article.title.startsWith("안산시, ")
+                ? article.title.replace("안산시, ", "")
+                : article.title,
+            }));
 
           return { date, articles: cleaned, success: true };
         } catch (err) {
@@ -135,7 +140,7 @@ export default function Ansan({
         console.log(totalList);
         setLog((prev) => [
           ...prev,
-          `🎉 총 ${totalList.length}건의 기사 제목와 AI 문구가 생성되었습니다.`,
+          `🎉 총 ${totalList.length}건의 기사 제목과 AI 문구가 생성되었습니다.`,
         ]);
         setAiText(
           `${TEXT}카테고리 목록: ${categoriesText}\n\n기사 제목 목록: ${JSON.stringify(
@@ -171,19 +176,16 @@ export default function Ansan({
       text = before + after;
     }
 
-    // 2. &nbsp; → 일반 공백
-    text = text.replace(/&nbsp;/g, " ");
-
-    // 3. 줄바꿈 3번 이상 → 2번으로
+    // 2. 줄바꿈 3번 이상 → 2번으로
     text = text.replace(/\n{3,}/g, "\n\n");
 
-    // 4. "줄바꿈 + 담당부서 + 줄바꿈" 이후는 삭제
+    // 3. "줄바꿈 + 담당부서 + 줄바꿈" 이후는 삭제
     text = text.replace(/\n담당부서\n[\s\S]*/g, "");
 
-    return text.trim(); // 앞뒤 공백 제거
+    return text.trim();
   }
 
-  const saveArticles = async (e) => {
+  const saveArticles = async () => {
     try {
       const slugValues = JSON.parse(jsonData);
 
@@ -201,7 +203,7 @@ export default function Ansan({
           images_bodo: item.images,
           author: authors[Math.floor(Math.random() * authors.length)],
           thumbnail_image: item.images?.[0] ?? null,
-          created_at: timestamp, // 명시적으로 시간 설정
+          created_at: timestamp,
         };
       });
 
@@ -216,7 +218,6 @@ export default function Ansan({
       const newArticleIds = insertedArticles.map((item) => item.id);
 
       // 4. 카테고리 매핑 데이터 생성
-      // (기존 slugList, general, ansan 리스트 생성)
       const slugList = insertedArticles.map((item, index) => ({
         article_id: item.id,
         category_slug: slugValues[index],
@@ -326,11 +327,16 @@ export default function Ansan({
         <Button
           variant="contained"
           onClick={() => {
-            const isStringArray =
-              Array.isArray(JSON.parse(jsonData)) &&
-              JSON.parse(jsonData).every((item) => typeof item === "string");
+            let isStringArray = false;
+            try {
+              const parsed = JSON.parse(jsonData);
+              isStringArray =
+                Array.isArray(parsed) &&
+                parsed.every((item) => typeof item === "string");
+            } catch (e) {
+              isStringArray = false;
+            }
 
-            console.log(Array.isArray(JSON.parse(jsonData)));
             if (!isStringArray) {
               navigator.clipboard.writeText("invalid_data");
             } else {
