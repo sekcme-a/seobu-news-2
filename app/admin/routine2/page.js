@@ -146,7 +146,7 @@ const PageButtons = ({ setPage }) => {
         onClick={() => setPage((prev) => prev + 1)}
         sx={{ flex: 1 }}
       >
-        다음으로
+        next로
       </Button>
     </div>
   );
