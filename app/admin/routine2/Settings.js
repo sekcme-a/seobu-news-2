@@ -297,7 +297,6 @@ export default function Settings({
           크롤링 관리 시스템
         </Typography>
 
-        {/* 자동화 섹션 */}
         <Paper
           elevation={0}
           sx={{ p: 2, mb: 4, bgcolor: "#f0f4f8", borderRadius: 2 }}
@@ -354,7 +353,6 @@ export default function Settings({
 
         <Divider sx={{ mb: 4 }} />
 
-        {/* 지역별 날짜 설정 */}
         {Object.entries({
           ansan: "안산 보도자료",
           siheung: "시흥 보도자료",
@@ -439,7 +437,6 @@ export default function Settings({
 
         <Divider sx={{ my: 4 }} />
 
-        {/* 기자 설정 섹션 */}
         <Typography variant="h6" sx={{ fontWeight: "bold", mb: 2 }}>
           기자 명단 설정
         </Typography>
@@ -519,20 +516,6 @@ export default function Settings({
 
         <Button
           variant="contained"
-          fullWidth
-          size="large"
-          sx={{ mt: 2, py: 1.5, fontWeight: "bold" }}
-          onClick={handleRunMacro}
-          disabled={hasInvalidDate || isMacroRunning}
-        >
-          {isMacroRunning
-            ? "매크로 요청 중..."
-            : "시작버튼 (아래버튼 누르지마시오)"}
-        </Button>
-
-        <Button
-          variant="contained"
-          color="secondary"
           fullWidth
           size="large"
           sx={{ mt: 2, py: 1.5, fontWeight: "bold" }}
