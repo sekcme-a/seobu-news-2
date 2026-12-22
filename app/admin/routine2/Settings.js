@@ -466,7 +466,18 @@ export default function Settings({
         >
           챗지피티 열기
         </Button>
-
+         <Button
+          variant="contained"
+          fullWidth
+          size="large"
+          sx={{ mt: 2, py: 1.5, fontWeight: "bold" }}
+          onClick={handleSaveAndStart}
+          disabled={Object.values(settings).some(
+            (s) => s.enabled && s.startDate.isAfter(s.endDate),
+          )}
+        >
+          시작버튼 (아래버튼 누르지마시오)
+        </Button>
         <Button
           variant="contained"
           fullWidth
