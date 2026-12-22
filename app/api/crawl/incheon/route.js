@@ -15,10 +15,13 @@ export async function GET(request) {
   const endParam = searchParams.get("end");
   const startPage = searchParams.get("page") || "1";
 
+  // limit 파라미터가 없으면 기존처럼 50
+  const limitParam = parseInt(searchParams.get("limit"), 10);
+  const maxArticles = Number.isNaN(limitParam) ? 50 : limitParam;
+
   const startDate = startParam ? parseDate(startParam) : null;
   const endDate = endParam ? parseDate(endParam) : null;
 
-  const maxArticles = 50;
   let currentPage = startPage.toString() === "0" ? 1 : parseInt(startPage);
   let articles = [];
   let shouldStop = false;

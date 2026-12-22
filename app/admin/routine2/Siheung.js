@@ -13,6 +13,9 @@ import dayjs from "dayjs";
 import { useState } from "react";
 import { convertTextToQuillHTML } from "../routine/pages/function/convertTextToQuillHTML";
 
+// 날짜별 최대 기사 수
+const MAX_ARTICLES_PER_DAY = 7;
+
 const TEXT = `역할: 너는 분류기다. 출력은 데이터다.
 
 각 기사 제목에 대해 아래 카테고리 목록 중 정확히 1개를 선택해라.
@@ -25,7 +28,7 @@ const TEXT = `역할: 너는 분류기다. 출력은 데이터다.
 배열 형식 예시:
 ["society","lifestyle","sports"]
 
-\n`;
+`;
 
 export default function Siheung({
   setPage,
@@ -39,6 +42,7 @@ export default function Siheung({
   const [log, setLog] = useState([]);
   const [aiText, setAiText] = useState("");
   const [jsonData, setJsonData] = useState("");
+  const [isFetching, setIsFetching] = useState(false);
 
   const fetchCategories = async () => {
     // 종합 카테고리 목록 가져오기
@@ -51,13 +55,12 @@ export default function Siheung({
     return text;
   };
 
-  const [isFetching, setIsFetching] = useState(false);
   const fetchArticles = async () => {
     if (isFetching) return;
     setPosts([]);
+
     if (!settings.enabled) {
       navigator.clipboard.writeText("siheung_disabled");
-      setIsFetching(false);
       return;
     }
 
@@ -70,6 +73,7 @@ export default function Siheung({
     const diffDays = end.diff(start, "day");
 
     if (diffDays < 0) {
+      setIsFetching(false);
       return;
     }
 
@@ -84,17 +88,18 @@ export default function Siheung({
     ]);
 
     try {
-      // 2. 병렬 처리 (Promise.all)
+      // 2. 병렬 처리 (Promise.all) - 날짜가 많아도 동시에 요청
       const requests = dateList.map(async (date) => {
         try {
+          // limit으로 서버에서 날짜당 최대 개수를 제한
           const res = await fetch(
-            `/api/crawl/siheung?start=${date}&end=${date}`,
+            `/api/crawl/siheung?start=${date}&end=${date}&limit=${MAX_ARTICLES_PER_DAY}`,
           );
           if (!res.ok) throw new Error(`${date} 요청 실패`);
           const data = await res.json();
 
           // 시흥은 data.posts에 배열이 담겨 있음
-          const articles = data?.posts ?? [];
+          const articles = (data?.posts ?? []).slice(0, MAX_ARTICLES_PER_DAY);
           return { date, articles, success: true };
         } catch (err) {
           return { date, articles: [], success: false };
@@ -295,7 +300,9 @@ export default function Siheung({
               } else {
                 navigator.clipboard.writeText("valid_data");
               }
-            } catch (e) {}
+            } catch (e) {
+              navigator.clipboard.writeText("invalid_data");
+            }
           }}
           fullWidth
         >

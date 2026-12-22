@@ -1,4 +1,4 @@
-// app/api/crawl/route.js
+// app/api/crawl/siheung/route.js
 import { NextResponse } from "next/server";
 import axios from "axios";
 import * as cheerio from "cheerio";
@@ -67,7 +67,10 @@ export async function GET(request) {
   const startDate = new Date(startDateStr);
   const endDate = new Date(endDateStr);
 
-  const maxCount = 100;
+  // limit 파라미터가 없으면 기존처럼 100
+  const limitParam = parseInt(searchParams.get("limit"), 10);
+  const maxCount = Number.isNaN(limitParam) ? 100 : limitParam;
+
   let currentPage = 1;
   let collected = [];
   let shouldStop = false;
