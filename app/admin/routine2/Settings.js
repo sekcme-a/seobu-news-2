@@ -469,15 +469,15 @@ export default function Settings({
          <Button
           variant="contained"
           fullWidth
-          size="large"
-          sx={{ mt: 2, py: 1.5, fontWeight: "bold" }}
-          onClick={handleSaveAndStart}
-          disabled={Object.values(settings).some(
-            (s) => s.enabled && s.startDate.isAfter(s.endDate),
-          )}
-        >
-          시작버튼 (아래버튼 누르지마시오)
-        </Button>
+           size="large"
+            sx={{ mt: 2, py: 1.5, fontWeight: "bold" }}
+            onClick={handleRunMacro}
+             disabled={Object.values(settings).some(
+             (s) => s.enabled && s.startDate.isAfter(s.endDate),
+  )}
+>
+  시작버튼 (아래버튼 누르지마시오)
+</Button>
         <Button
           variant="contained"
           fullWidth
