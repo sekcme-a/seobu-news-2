@@ -35,16 +35,26 @@ export default function Settings({
     dayjs().set("hour", 9).set("minute", 0),
   );
 
-  // 코드 상단에 현재 날짜를 추적하기 위한 state가 필요하다면 추가 (또는 전역 변수 활용)
   const [lastCheckedDate, setLastCheckedDate] = useState(
     dayjs().format("YYYY-MM-DD"),
   );
 
   const [isWorking, setIsWorking] = useState(false);
+  const [isMacroRunning, setIsMacroRunning] = useState(false);
+
+  const isInvalidRange = (item) => {
+    const s = item?.startDate;
+    const e = item?.endDate;
+    if (!s?.isValid?.() || !e?.isValid?.()) return false;
+    return s.startOf("day").isAfter(e.startOf("day"));
+  };
+
+  const hasInvalidDate = Object.values(settings || {}).some(
+    (s) => s?.enabled && isInvalidRange(s),
+  );
 
   useEffect(() => {
     const fetchData = async () => {
-      // 1. 지역별 날짜 데이터 로딩
       const { data, error } = await supabase
         .from("routine2")
         .select("type, date")
@@ -69,7 +79,6 @@ export default function Settings({
         setSettings(updatedSettings);
       }
 
-      // 2. 기자 명단 데이터 로딩 (배열을 문자열로 변환하여 상태에 저장)
       const { data: authorData } = await supabase
         .from("routine2")
         .select("data")
@@ -80,7 +89,6 @@ export default function Settings({
         const rawAuthors = authorData.data;
         const formattedForInput = {};
 
-        // DB의 배열 데이터를 "김기자, 이기자" 형태의 문자열로 변환
         Object.keys(authors).forEach((key) => {
           const val = rawAuthors[key];
           formattedForInput[key] = Array.isArray(val)
@@ -90,7 +98,6 @@ export default function Settings({
         setAuthors(formattedForInput);
       }
 
-      // 3. schedule_time 데이터 로딩 (추가됨)
       const { data: scheduleData } = await supabase
         .from("routine2")
         .select("date")
@@ -99,7 +106,7 @@ export default function Settings({
 
       if (scheduleData && scheduleData.date) {
         setScheduleTime(dayjs(scheduleData.date));
-        setAutoEnabled(true); // 저장된 시간이 있으면 스위치를 켬
+        setAutoEnabled(true);
       }
     };
 
@@ -126,8 +133,10 @@ export default function Settings({
   }, []);
 
   const handleToggle = (city) => {
-    const { startDate, endDate, enabled } = settings[city];
-    if (!enabled && startDate.isAfter(endDate)) {
+    const item = settings?.[city];
+    if (!item) return;
+
+    if (!item.enabled && isInvalidRange(item)) {
       alert("시작 날짜가 종료 날짜보다 늦을 수 없습니다.");
       return;
     }
@@ -139,14 +148,14 @@ export default function Settings({
 
   const handleDateChange = (city, field, value) => {
     setSettings((prev) => {
-      const newState = {
-        ...prev,
-        [city]: { ...prev[city], [field]: value },
-      };
-      if (newState[city].startDate.isAfter(newState[city].endDate)) {
-        newState[city].enabled = false;
+      const updatedCity = { ...prev[city], [field]: value };
+      if (isInvalidRange(updatedCity)) {
+        updatedCity.enabled = false;
       }
-      return newState;
+      return {
+        ...prev,
+        [city]: updatedCity,
+      };
     });
   };
 
@@ -159,7 +168,6 @@ export default function Settings({
 
   const handleSaveAndStart = async () => {
     navigator.clipboard.writeText("");
-    // 저장하기 전 문자열을 다시 배열로 변환 (방어 코드 추가)
     const formattedAuthors = Object.keys(authors).reduce((acc, key) => {
       const value = authors[key];
       if (typeof value === "string") {
@@ -196,12 +204,57 @@ export default function Settings({
     }
   };
 
+  const handleRunMacro = async () => {
+    if (isMacroRunning) return;
+
+    const fmt = (d) => (d?.isValid?.() ? d.format("YYYY-MM-DD") : "");
+
+    const payload = {
+      ansan: {
+        startDate: fmt(settings?.ansan?.startDate),
+        endDate: fmt(settings?.ansan?.endDate),
+        enabled: Boolean(settings?.ansan?.enabled),
+      },
+      siheung: {
+        startDate: fmt(settings?.siheung?.startDate),
+        endDate: fmt(settings?.siheung?.endDate),
+        enabled: Boolean(settings?.siheung?.enabled),
+      },
+      incheon: {
+        startDate: fmt(settings?.incheon?.startDate),
+        endDate: fmt(settings?.incheon?.endDate),
+        enabled: Boolean(settings?.incheon?.enabled),
+      },
+    };
+
+    setIsMacroRunning(true);
+    try {
+      const res = await fetch("http://localhost:3333/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || "매크로 실행 요청에 실패했습니다.");
+        return;
+      }
+
+      alert("지정한 날짜로 매크로를 시작했습니다.");
+    } catch (error) {
+      console.error(error);
+      alert("로컬 매크로 서버(시작_매크로서버.bat)가 켜져 있는지 확인하세요.");
+    } finally {
+      setIsMacroRunning(false);
+    }
+  };
+
   const handleCheckButton = async () => {
     const now = dayjs();
     const todayStr = now.format("YYYY-MM-DD");
 
     try {
-      // 1. Supabase에 현재 체크 시간 기록
       await supabase
         .from("routine2")
         .upsert(
@@ -209,14 +262,11 @@ export default function Settings({
           { onConflict: "type" },
         );
 
-      // 2. 날짜 변경 여부 확인 (기존 저장된 날짜와 현재 날짜 비교)
       if (lastCheckedDate !== todayStr) {
         console.log("날짜가 변경되었습니다. 페이지를 새로고침합니다.");
-        // 상태 업데이트 후 새로고침 (혹은 즉시 새로고침)
         window.location.reload();
       }
 
-      // 만약 현재 PC 시간이 scheduleTime ~ +/-5분 이내라면 "do_crawling" 클립보드에 복사하기
       const scheduledHour = scheduleTime.hour();
       const scheduledMinute = scheduleTime.minute();
 
@@ -239,6 +289,7 @@ export default function Settings({
       console.error("체크 업데이트 중 오류 발생:", error);
     }
   };
+
   return (
     <LocalizationProvider dateAdapter={AdapterDayjs}>
       <Box sx={{ p: 3, maxWidth: 650, mx: "auto" }}>
@@ -309,10 +360,9 @@ export default function Settings({
           siheung: "시흥 보도자료",
           incheon: "인천 보도자료",
         }).map(([key, label]) => {
-          const isInvalidDate = settings[key].startDate.isAfter(
-            settings[key].endDate,
-          );
-          const isEnabled = settings[key].enabled;
+          const item = settings?.[key];
+          const isInvalidDate = isInvalidRange(item);
+          const isEnabled = Boolean(item?.enabled);
 
           return (
             <Box
@@ -360,7 +410,7 @@ export default function Settings({
               <Stack direction="row" spacing={2}>
                 <DatePicker
                   label="시작 날짜"
-                  value={settings[key].startDate}
+                  value={item?.startDate ?? null}
                   onChange={(val) => handleDateChange(key, "startDate", val)}
                   slotProps={{
                     textField: {
@@ -372,7 +422,7 @@ export default function Settings({
                 />
                 <DatePicker
                   label="종료 날짜"
-                  value={settings[key].endDate}
+                  value={item?.endDate ?? null}
                   onChange={(val) => handleDateChange(key, "endDate", val)}
                   slotProps={{
                     textField: {
@@ -472,10 +522,35 @@ export default function Settings({
           fullWidth
           size="large"
           sx={{ mt: 2, py: 1.5, fontWeight: "bold" }}
+          onClick={handleRunMacro}
+          disabled={hasInvalidDate || isMacroRunning}
+        >
+          {isMacroRunning
+            ? "매크로 요청 중..."
+            : "시작버튼 (아래버튼 누르지마시오)"}
+        </Button>
+
+        <Button
+          variant="contained"
+          color="secondary"
+          fullWidth
+          size="large"
+          sx={{ mt: 2, py: 1.5, fontWeight: "bold" }}
+          onClick={handleRunMacro}
+          disabled={hasInvalidDate || isMacroRunning}
+        >
+          {isMacroRunning
+            ? "매크로 요청 중..."
+            : "시작버튼 (아래버튼 누르지마시오)"}
+        </Button>
+
+        <Button
+          variant="contained"
+          fullWidth
+          size="large"
+          sx={{ mt: 2, py: 1.5, fontWeight: "bold" }}
           onClick={handleSaveAndStart}
-          disabled={Object.values(settings).some(
-            (s) => s.enabled && s.startDate.isAfter(s.endDate),
-          )}
+          disabled={hasInvalidDate}
         >
           설정 저장 및 크롤링 시작
         </Button>
